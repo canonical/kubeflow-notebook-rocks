@@ -115,7 +115,7 @@ parts:
       - CONDA_DIR: "/opt/conda"
       - CONDA_BIN: "/opt/conda/bin"
       - MAMBA_ROOT_PREFIX: "/opt/conda"
-      - MLFLOW_VERSION: "2.15.1"  # Latest mlflow version we support https://github.com/canonical/mlflow-operator/blob/main/metadata.yaml#L18
+      - MLFLOW_VERSION: "2.22.1"
       - FEAST_VERSION: "0.49.0"  # Latest feast version we support https://github.com/canonical/feast-rocks/blob/main/feast-ui/rockcraft.yaml#L35
     # These were taken from the upstream base image. They *may not* all be required.
     overlay-packages:
@@ -144,8 +144,6 @@ parts:
       - ffmpeg
     override-build: |
       set -xe
-      # Remove leftovers of previous builds in the build instance so the conda install starts clean
-      rm -rf "${CONDA_DIR}" "${HOME}"
       mkdir -p "${CONDA_DIR}" "${HOME}"
 
       # Download the miniforge installer
@@ -225,8 +223,10 @@ parts:
         xgboost==3.2.0 \
         xlrd \
 
-      # Local deviation: with the new conda-forge stack the `brotli` package no longer brings the
-      # Python bindings, so install `brotli-python` explicitly to keep `import brotli` working
+      # Local deviation: the conda-forge `brotli` package only ships the C library and CLI. The Python
+      # bindings (`brotli-python`) came in transitively via `urllib3`, but the conda-forge
+      # urllib3 2.8.0 rebuild `pyh5ded981_1` (2026-11-13) dropped that dependency, so install
+      # `brotli-python` explicitly to keep `import brotli` working
       "${CONDA_BIN}/mamba" install -y -q brotli-python
       "${CONDA_BIN}/mamba" clean -a -f -y
 
@@ -234,7 +234,7 @@ parts:
       PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
       rm -f /tmp/requirements.txt
 
-      # Install mlflow so we can use this with mlflow https://github.com/canonical/data-science-stack/issues/47#issuecomment-2004136344
+      # Install the mlflow client so the notebook can talk to the Charmed MLflow server
       "${CONDA_BIN}/pip" install --quiet --no-cache-dir \
         mlflow==${MLFLOW_VERSION}
 

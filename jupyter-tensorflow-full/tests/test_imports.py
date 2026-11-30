@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 
-@pytest.mark.parametrize("module", ["numpy", "tensorflow"])
+@pytest.mark.parametrize("module", ["brotli", "numpy", "tensorflow"])
 def test_import(rock_container, module):
     """Test that a Python module imports in the rock's conda env."""
     subprocess.run(

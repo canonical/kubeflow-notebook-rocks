@@ -133,15 +133,11 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      # Miniforge tags carry a build suffix (e.g. 26.3.2-2) that the conda package version does not have
-      CONDA_VERSION="${MINIFORGE_VERSION%-*}"
-      echo "conda ${CONDA_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
       echo "python ==${PYTHON_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
 
-      # Install the correct versions of python, conda, pip
+      # Install the correct versions of python, pip
       "${CONDA_BIN}/conda" install -y -q \
                           python="${PYTHON_VERSION}" \
-                          conda="${CONDA_VERSION}" \
                           pip="${PIP_VERSION}"
       # Clean up
       "${CONDA_BIN}/conda" update -y -q --all
@@ -157,7 +153,7 @@ parts:
 
       cp ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter/requirements.txt /tmp/jupyter-requirements.txt
       PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/jupyter-requirements.txt
-      rm -f /tmp/requirements.txt
+      rm -f /tmp/jupyter-requirements.txt
 
       # configure - jupyter
       "${CONDA_BIN}/jupyter" labextension disable --level=system "@jupyterlab/apputils-extension:announcements" 
@@ -168,8 +164,8 @@ parts:
         tensorflow==${TENSORFLOW_VERSION}
 
       cp ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter-tensorflow/requirements.txt /tmp/requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/jupyter-requirements.txt
-      rm -f /tmp/requirements.txt      
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
+      rm -f /tmp/requirements.txt
 
       # Install the jupyter-tensorflow-full requirements
       "${CONDA_BIN}/mamba" install -y -q \

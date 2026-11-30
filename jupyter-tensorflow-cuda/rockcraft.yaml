@@ -229,8 +229,9 @@ parts:
     override-build: |
       set -eux
 
-      # Pull NVIDIA's prebuilt TF image into an OCI layout (no Docker daemon).
-      workdir=$(mktemp -d)
+      # Pull NVIDIA's prebuilt TF image into an OCI layout (no Docker daemon). Use the part's
+      # build dir: on ubuntu@26.04 /tmp is a RAM-backed tmpfs, too small for the image.
+      workdir=$(mktemp -d -p "${CRAFT_PART_BUILD}")
       skopeo copy "docker://${NGC_TF_IMAGE}@sha256:${NGC_TF_IMAGE_SHA256}" "oci:${workdir}/oci:latest"
 
       # Flatten the layers into a rootfs (applies whiteouts) with a pinned umoci.

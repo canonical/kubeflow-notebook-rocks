@@ -164,10 +164,10 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      # Install the correct versions of python, conda, pip
+      # Install the correct versions of python, pip
+      echo "python ==${PYTHON_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
       "${CONDA_BIN}/conda" install -y -q \
                           python="${PYTHON_VERSION}" \
-                          conda="${MINIFORGE_VERSION:0:-2}" \
                           pip="${PIP_VERSION}"
 
       # Clean up
@@ -223,11 +223,6 @@ parts:
         xgboost==3.2.0 \
         xlrd \
 
-      # Local deviation: the conda-forge `brotli` package only ships the C library and CLI. The Python
-      # bindings (`brotli-python`) came in transitively via `urllib3`, but the conda-forge
-      # urllib3 2.8.0 rebuild `pyh5ded981_1` (2026-11-13) dropped that dependency, so install
-      # `brotli-python` explicitly to keep `import brotli` working
-      "${CONDA_BIN}/mamba" install -y -q brotli-python
       "${CONDA_BIN}/mamba" clean -a -f -y
 
       cp $CRAFT_PART_SRC/components/example-notebook-servers/jupyter-scipy/requirements.txt /tmp/requirements.txt

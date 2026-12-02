@@ -23,17 +23,24 @@ services:
     command: bash -c 'cp -n -r -T ${HOME_TMP} ${HOME} && /usr/bin/code-server --bind-addr 0.0.0.0:8888 --disable-telemetry --disable-update-check --disable-workspace-trust --disable-getting-started-override --auth none --trusted-origins "*" ${HOME}'
     working-dir: /home/jovyan/
     environment:
-       USERS_GID: "100"
-       HOME: "/home/jovyan"
-       HOME_TMP: "/tmp_home/jovyan"
-       SHELL: "/bin/bash"
-       LANG: "en_US.UTF-8"
-       LANGUAGE: "en_US.UTF-8"
-       LC_ALL: "en_US.UTF-8"
-       PATH: "/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-       PYTHONPATH: "/opt/conda/lib/python3.12/site-packages/"
-       XDG_RUNTIME_DIR: "/tmp/runtime-jovyan"
-       XDG_DATA_HOME: "/tmp/data-jovyan"
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
+      SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # Conda first, so terminals and subprocesses use the conda python/pip
+      PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # code-server runtime sockets, as upstream run script
+      XDG_RUNTIME_DIR: /tmp/runtime-jovyan
+      # code-server extensions and user data preinstalled in the image, kept off the PVC
+      XDG_DATA_HOME: /tmp/data-jovyan
 platforms:
   amd64:
 

@@ -55,8 +55,6 @@ def test_import(rock_container, module):
             "exec",
             "-e",
             "HOME=/home/jovyan",
-            "-e",
-            "PYTHONPATH=/opt/conda/lib/python3.12/site-packages/",
             rock_container[1],
             "/opt/conda/bin/python3",
             "-c",

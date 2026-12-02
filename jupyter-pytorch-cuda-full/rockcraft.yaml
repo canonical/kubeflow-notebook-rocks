@@ -1,0 +1,285 @@
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-pytorch-cuda/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-pytorch-cuda-full/Dockerfile
+
+name: jupyter-pytorch-cuda-full
+summary: An image for using Jupyter & PyTorch on GPUs
+description: |
+  This image is used as part of the Charmed Kubeflow product. It is deployed
+  in a user namespace, and enables users to perform GPU-accelerated tasks
+  using PyTorch from within a Jupyter Notebook.
+
+  Both PyTorch and Jupyter are installed in Conda environment, which is
+  automatically activated.
+version: 1.11.1
+license: Apache-2.0
+base: ubuntu@22.04 # TODO: 26.04
+run-user: _daemon_
+environment:
+  # --- Jupyter Pytorch CUDA ---
+  NVIDIA_VISIBLE_DEVICES: all
+  NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  NVIDIA_REQUIRE_CUDA: "cuda>=13.0"
+services:
+  jupyter:
+    override: replace
+    summary: "jupyter-pytorch-full service"
+    startup: enabled
+    command: bash -c '/opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
+    working-dir: /home/jovyan/
+    environment:
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
+      SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # Conda first, so terminals and subprocesses use the conda python/pip
+      PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Jupyter runtime files (kernel connection files, server info) kept off the PVC
+      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
+
+platforms:
+  amd64:
+
+parts:
+  security-team-requirement:
+    plugin: nil
+    override-build: |
+      mkdir -p ${CRAFT_PART_INSTALL}/usr/share/rocks
+      (echo "# os-release" && cat /etc/os-release && echo "# dpkg-query" && \
+      dpkg-query -f '${db:Status-Abbrev},${binary:Package},${Version},${source:Package},${Source:Version}\n' -W) \
+      > ${CRAFT_PART_INSTALL}/usr/share/rocks/dpkg.query
+
+  kubectl:
+    plugin: nil
+    stage-snaps:
+      - kubectl/1.35/stable
+    organize:
+      kubectl: usr/local/bin/kubectl
+    stage:
+      - usr/local/bin/kubectl
+
+  nodejs:
+    plugin: nil
+    stage-snaps:
+      - node/22/stable
+    organize:
+      bin/node: usr/bin/node
+    stage:
+      - usr/bin/node
+
+  generate-locale:
+    plugin: nil
+    build-packages:
+      - locales
+    override-build: |
+      echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
+      locale-gen
+      mkdir -p $CRAFT_PART_INSTALL/usr/lib/locale $CRAFT_PART_INSTALL/usr/share/i18n/locales
+      cp /usr/lib/locale/locale-archive $CRAFT_PART_INSTALL/usr/lib/locale/locale-archive
+      cp -r /usr/share/i18n/locales $CRAFT_PART_INSTALL/usr/share/i18n/locales
+
+  conda-jupyter:
+    plugin: nil
+    source: https://github.com/kubeflow/notebooks
+    source-type: git
+    source-tag: v1.11.1
+    build-packages:
+      - lsb-release
+      - wget
+    build-environment:
+      - HOME: "/home/jovyan"
+      - HOME_TMP: /tmp_home/jovyan
+      - NB_USER: jovyan
+      - NB_GID: "0"
+
+      # --- Jupyter ---
+      - CONDA_DIR: "/opt/conda"
+      - CONDA_BIN: "/opt/conda/bin"
+      - JUPYTERLAB_VERSION: "4.5.7"
+      - JUPYTER_VERSION: "7.5.6"
+      - MINIFORGE_VERSION: "26.3.2-2"
+      - MINIFORGE_ARCH: "x86_64" # Since we are targeting the amd64 platform
+      - PIP_VERSION: "26.1.1"
+      - PYTHON_VERSION: "3.12.13"
+
+      # --- Jupyter Pytorch CUDA ---
+      - PYTORCH_VERSION: "2.12.0"
+      - TORCHAUDIO_VERSION: "2.11.0"
+      - TORCHVISION_VERSION: "0.27.0"
+    overlay-packages:
+      - apt-transport-https
+      - bash
+      - bzip2
+      - ca-certificates
+      - curl
+      - git
+      - gnupg
+      - gnupg2
+      - locales
+      - lsb-release
+      - nano
+      - software-properties-common
+      - tmux
+      - tzdata
+      - unzip
+      - vim
+      - wget
+      - xz-utils
+      - zip
+    
+    override-build: |
+      set -euo pipefail
+
+      # --- Base ---
+      mkdir -p "${CRAFT_PART_INSTALL}${HOME}" "${CRAFT_PART_INSTALL}${HOME_TMP}"
+
+      # s6 is not installed because Pebble handles service startup and supervision.
+
+      # kubectl installed as snap in parts
+
+      # user creation and home directory setup at non-root-user part
+
+      # locale configs at generate-local part
+
+
+      # --- Jupyter ---
+
+      mkdir -p "$CONDA_DIR" "$HOME"
+
+      # Download the miniforge installer
+      wget -qO miniforge.sh \
+        "https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_VERSION}/Miniforge3-${MINIFORGE_VERSION}-Linux-${MINIFORGE_ARCH}.sh"
+
+      # Download the miniforge install shasums
+      wget -qO miniforge.sh.sha256 \
+        "https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_VERSION}/Miniforge3-${MINIFORGE_VERSION}-Linux-${MINIFORGE_ARCH}.sh.sha256"
+
+      # Verify that the downloaded installer is correct
+      echo "$(cat miniforge.sh.sha256 | awk '{ print $1; }') miniforge.sh" | sha256sum --check
+
+      # Run the miniforge installer
+      /bin/sh miniforge.sh -b -f -p "${CONDA_DIR}"
+
+      # Configure conda
+      "${CONDA_BIN}/conda" config --system --set auto_update_conda false
+      "${CONDA_BIN}/conda" config --system --set show_channel_urls true
+
+      echo "pip ==${PIP_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
+      
+      echo "python ==${PYTHON_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
+
+      # Install the correct versions of python, conda, pip
+      "${CONDA_BIN}/conda" install -y -q \
+                          python="${PYTHON_VERSION}" \
+                          pip="${PIP_VERSION}"
+
+      # Clean up
+      "${CONDA_BIN}/conda" update -y -q --all
+      "${CONDA_BIN}/conda" clean -a -f -y
+
+      # Install the jupyter python requirements
+      echo "jupyterlab ==${JUPYTERLAB_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
+      echo "notebook ==${JUPYTER_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
+      "${CONDA_BIN}/conda" install -y -q \
+        jupyterlab==${JUPYTERLAB_VERSION} \
+        notebook==${JUPYTER_VERSION}
+
+      # Install the Python requirements for Jupyter. Empty file, for consistency with upstream image.
+      "${CONDA_BIN}/pip" install --no-cache-dir -r ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter/requirements.txt 
+
+      # configure - jupyter
+      "${CONDA_BIN}/jupyter" labextension disable --level=system "@jupyterlab/apputils-extension:announcements"
+      "${CONDA_BIN}/jupyter" labextension lock --level=system "@jupyterlab/apputils-extension"
+
+      # Create some directories for staging files
+      mkdir -p "${CRAFT_PART_INSTALL}/${CONDA_DIR}" \
+      "${CRAFT_PART_INSTALL}/etc" \
+
+      # Write some config files for activating conda in user sessions
+      chmod 2775 ${CRAFT_PART_INSTALL}/${CONDA_DIR}
+      echo ". /opt/conda/etc/profile.d/conda.sh" >> "${HOME}/.bashrc"
+      echo ". /opt/conda/etc/profile.d/conda.sh" >> "${CRAFT_PART_INSTALL}/etc/profile"
+      echo "conda activate base" >> "${HOME}/.bashrc"
+            echo "conda activate base" >> "${CRAFT_PART_INSTALL}/etc/profile"
+
+      # Do some cleanup
+      rm -rf "${HOME}/.wget-hsts" "${HOME}/.cache"
+      
+      # --- Jupyter Pytorch CUDA ---
+
+      # Install Jupyter Pytorch CUDA packages
+      "${CONDA_BIN}/python" -m pip install --quiet --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 \
+      torch==${PYTORCH_VERSION} \
+      torchaudio==${TORCHAUDIO_VERSION} \
+      torchvision==${TORCHVISION_VERSION} 
+
+
+      # Install the Python requirements for Jupyter Pytorch CUDA. Empty file, for consistency with upstream image.
+      "${CONDA_BIN}/python" -m pip install -r ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter-pytorch-cuda/requirements.txt --quiet --no-cache-dir
+
+
+      # --- Jupyter Pytorch CUDA Full ---
+
+      # install - conda packages
+      "${CONDA_BIN}/mamba" install -y -q --prefix "${CONDA_DIR}" \
+        bokeh==3.9.0 \
+        cloudpickle==3.1.2 \
+        dill==0.4.1 \
+        ipympl==0.10.0 \
+        matplotlib==3.10.9 \
+        numpy==2.4.6 \
+        pandas==3.0.3 \
+        scikit-image==0.26.0 \
+        scikit-learn==1.8.0 \
+        scipy==1.17.1 \
+        seaborn==0.13.2 \
+        xgboost==3.2.0
+      
+      "${CONDA_BIN}/mamba" clean -a -f -y
+
+      "${CONDA_BIN}/python" -m pip install -r ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter-pytorch-cuda-full/requirements.txt --quiet --no-cache-dir
+
+      # Stage jupyter and conda directories
+      mkdir -p "${CRAFT_PART_INSTALL}/usr/local/etc/jupyter"
+      cp -a /usr/local/etc/jupyter/. \
+        "${CRAFT_PART_INSTALL}/usr/local/etc/jupyter/"
+      cp -r "${CONDA_DIR}" "${CRAFT_PART_INSTALL}/opt"
+      cp -r "${HOME}" "${CRAFT_PART_INSTALL}/home"
+
+  non-root-user:
+    plugin: nil
+    after: [conda-jupyter]
+    build-environment:
+    - HOME: /home/jovyan
+    - HOME_TMP: /tmp_home/jovyan
+    - NB_UID: "1000"
+    - NB_USER: jovyan
+    - NB_GID: "0"
+    - USERS_GID: "100"
+    overlay-script: |
+      # Create a user in the $CRAFT_OVERLAY chroot
+      useradd -R ${CRAFT_OVERLAY} \
+      --shell /bin/bash \
+      --home ${HOME} \
+      --uid ${NB_UID} \
+      --gid ${NB_GID} \
+      --groups ${USERS_GID} \
+      ${NB_USER}
+    override-prime: |
+      craftctl default
+      chmod 2775 ${CRAFT_PRIME}${HOME}
+      chmod 2775 ${CRAFT_PRIME}${HOME_TMP}
+      chown -R 584792:${USERS_GID} ${CRAFT_PRIME}${HOME}
+      chown -R 584792:${USERS_GID} ${CRAFT_PRIME}${HOME_TMP}
+      chown -R 584792:${NB_GID} ${CRAFT_PRIME}/usr/local/bin
+      chown -R 584792:${NB_GID} ${CRAFT_PRIME}/opt/conda
+      chown -R 584792:${NB_GID} ${CRAFT_PRIME}/usr/local/etc/jupyter

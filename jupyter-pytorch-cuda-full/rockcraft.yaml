@@ -149,8 +149,7 @@ parts:
 
       # user creation and home directory setup at non-root-user part
 
-      # locale configs at generate-local part
-
+      # locale configs at generate-locale part
 
       # --- Jupyter ---
 
@@ -174,8 +173,6 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      echo "pip ==${PIP_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
-      
       echo "python ==${PYTHON_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
 
       # Install the correct versions of python, conda, pip
@@ -203,7 +200,7 @@ parts:
 
       # Create some directories for staging files
       mkdir -p "${CRAFT_PART_INSTALL}/${CONDA_DIR}" \
-      "${CRAFT_PART_INSTALL}/etc" \
+      "${CRAFT_PART_INSTALL}/etc"
 
       # Write some config files for activating conda in user sessions
       chmod 2775 ${CRAFT_PART_INSTALL}/${CONDA_DIR}
@@ -211,9 +208,6 @@ parts:
       echo ". /opt/conda/etc/profile.d/conda.sh" >> "${CRAFT_PART_INSTALL}/etc/profile"
       echo "conda activate base" >> "${HOME}/.bashrc"
             echo "conda activate base" >> "${CRAFT_PART_INSTALL}/etc/profile"
-
-      # Do some cleanup
-      rm -rf "${HOME}/.wget-hsts" "${HOME}/.cache"
       
       # --- Jupyter Pytorch CUDA ---
 
@@ -244,10 +238,12 @@ parts:
         scipy==1.17.1 \
         seaborn==0.13.2 \
         xgboost==3.2.0
-      
       "${CONDA_BIN}/mamba" clean -a -f -y
 
       "${CONDA_BIN}/python" -m pip install -r ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter-pytorch-cuda-full/requirements.txt --quiet --no-cache-dir
+
+      # Do some cleanup
+      rm -rf "${HOME}/.wget-hsts" "${HOME}/.cache"
 
       # Stage jupyter and conda directories
       mkdir -p "${CRAFT_PART_INSTALL}/usr/local/etc/jupyter"
@@ -273,7 +269,7 @@ parts:
     overlay-script: |
       # The ubuntu@26.04 base ships a default 'ubuntu' user with UID 1000; remove it so jovyan can take that UID
       userdel -R ${CRAFT_OVERLAY} ubuntu || true
-      
+
       # Create a user in the $CRAFT_OVERLAY chroot
       useradd -R ${CRAFT_OVERLAY} \
       --shell /bin/bash \

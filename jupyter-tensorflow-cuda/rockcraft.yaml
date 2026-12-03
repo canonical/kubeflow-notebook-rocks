@@ -128,9 +128,6 @@ parts:
       - git
       - gnupg
       - gnupg2
-      # NOTE: `locales` is omitted: on 26.04 its postinst fails in the overlay
-      #       (/etc/default/locale already exists); locales are provided by the
-      #       `generate-locale` part instead
       - lsb-release
       - nano
       - software-properties-common

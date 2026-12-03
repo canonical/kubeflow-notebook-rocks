@@ -42,6 +42,10 @@ def test_pytorch_cuda(rock_container):
 
 
 def test_pip_install(rock_container):
+    """
+    Test the run user can pip install into /opt/conda.
+    pyfiglet is just a small, dependency-free package.
+    """
     python = [
         "docker", "exec", rock_container[1],
         "/opt/conda/bin/python",

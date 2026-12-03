@@ -1,12 +1,11 @@
-# Based on the following Dockerfiles:
-# https://github.com/kubeflow/notebooks/blob/v1.11.0/components/example-notebook-servers/base/Dockerfile
-# https://github.com/kubeflow/notebooks/blob/v1.11.0/components/example-notebook-servers/jupyter/Dockerfile
-# https://github.com/kubeflow/notebooks/blob/v1.11.0/components/example-notebook-servers/jupyter-tensorflow-cuda/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-tensorflow-cuda/Dockerfile
 #
 # TensorFlow is NOT pip-installed here: it is NVIDIA's prebuilt CUDA 12.8 build
 # (TF 2.17.0+nv25.2) from nvcr.io/nvidia/tensorflow:25.02-tf2-py3. To let it share the base
-# conda env, that env is pinned to numpy 1.26. The rock base is ubuntu@24.04 to match the
-# image's glibc and cp312 ABI.
+# conda env, that env is pinned to numpy 1.26. The NGC image is built on ubuntu 24.04; the rock
+# base is ubuntu@26.04, whose newer glibc stays backward compatible. The cp312 ABI comes from conda.
 name: jupyter-tensorflow-cuda
 summary: An image for using Jupyter & Tensorflow on GPUs
 description: |
@@ -17,14 +16,15 @@ description: |
   Jupyter and the scientific Python stack run in a Conda environment (auto
   activated). TensorFlow is NVIDIA's CUDA 12.8 build (from the NGC image
   nvcr.io/nvidia/tensorflow:25.02-tf2-py3), installed in that same environment.
-version: "1.11.0"
+version: "1.11.1"
 license: Apache-2.0
-base: ubuntu@24.04
+base: ubuntu@26.04
 run-user: _daemon_
 
 environment:
+  # Conda first, then the CUDA toolkit (e.g. ptxas for XLA) and host driver tools (e.g. nvidia-smi);
+  # inherited by the jupyter service, which must not override it.
   PATH: "/opt/conda/bin:/usr/local/nvidia/bin:/usr/local/cuda-12.8/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-  PYTHONPATH: "/opt/conda/lib/python3.12/site-packages/"
   # nvidia container toolkit
   NVIDIA_VISIBLE_DEVICES: "all"
   NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
@@ -41,14 +41,21 @@ services:
     command: bash -c 'cp -n -r -T ${HOME_TMP} ${HOME} && /opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
     working-dir: /home/jovyan/
     environment:
-       USERS_GID: "100"
-       HOME: "/home/jovyan"
-       HOME_TMP: "/tmp_home/jovyan"
-       SHELL: "/bin/bash"
-       LANG: "en_US.UTF-8"
-       LANGUAGE: "en_US.UTF-8"
-       LC_ALL: "en_US.UTF-8"
-       JUPYTER_RUNTIME_DIR: "/tmp/jupyter_runtime"
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
+      SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # PATH comes from the top-level environment (adds the CUDA and NVIDIA bin dirs)
+      # Jupyter runtime files (kernel connection files, server info) kept off the PVC
+      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
 platforms:
   amd64:
 
@@ -72,7 +79,12 @@ parts:
 
   nodejs:
     plugin: nil
-    stage-packages: [nodejs]
+    stage-snaps:
+      - node/22/stable
+    organize:
+      bin/node: usr/bin/node
+    stage:
+      - usr/bin/node
 
   generate-locale:
     plugin: nil
@@ -89,7 +101,7 @@ parts:
     plugin: nil
     source: https://github.com/kubeflow/notebooks
     source-type: git
-    source-tag: v1.11.0
+    source-tag: v1.11.1
     build-packages:
       - lsb-release
       - wget
@@ -116,7 +128,6 @@ parts:
       - git
       - gnupg
       - gnupg2
-      - locales
       - lsb-release
       - nano
       - software-properties-common
@@ -162,7 +173,7 @@ parts:
       # Install the jupyter python requirements
       echo "jupyterlab ==${JUPYTERLAB_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
       echo "notebook ==${JUPYTER_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
-      "${CONDA_BIN}/conda" install -y -q --solver=classic \
+      "${CONDA_BIN}/conda" install -y -q \
         jupyterlab==${JUPYTERLAB_VERSION} \
         notebook==${JUPYTER_VERSION}
       "${CONDA_BIN}/conda" clean -a -f -y
@@ -228,8 +239,9 @@ parts:
     override-build: |
       set -eux
 
-      # Pull NVIDIA's prebuilt TF image into an OCI layout (no Docker daemon).
-      workdir=$(mktemp -d)
+      # Pull NVIDIA's prebuilt TF image into an OCI layout (no Docker daemon). Use the part's
+      # build dir: on ubuntu@26.04 /tmp is a RAM-backed tmpfs, too small for the image.
+      workdir=$(mktemp -d -p "${CRAFT_PART_BUILD}")
       skopeo copy "docker://${NGC_TF_IMAGE}@sha256:${NGC_TF_IMAGE_SHA256}" "oci:${workdir}/oci:latest"
 
       # Flatten the layers into a rootfs (applies whiteouts) with a pinned umoci.

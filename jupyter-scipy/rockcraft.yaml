@@ -1,7 +1,6 @@
-# Based on:
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/base/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter-scipy/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-scipy/Dockerfile
 name: jupyter-scipy
 summary: An image for using Jupyter SciPy
 description: |
@@ -11,9 +10,9 @@ description: |
 
   Both SciPy and Jupyter are installed in Conda environment, which is
   automatically activated.
-version: 1.10.0
+version: 1.11.1
 license: Apache-2.0
-base: ubuntu@22.04
+base: ubuntu@26.04
 run-user: _daemon_
 services:
   jupyter:
@@ -21,25 +20,24 @@ services:
     summary: "jupyter-scipy service"
     startup: enabled
     environment:
-      # To check the values run upstream docker image and run ps aux -ww to get the process id
-      # Environment variables for the process can be checked with cat /proc/<id>/environ | tr '\0' '\n'
-      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
-      NB_USER: jovyan
-      NB_UID: 1000
-      NB_GID: 0
-      USERS_GID: 100
-      HOME: "/home/jovyan"
-      # The following environment variables need to be specified in the Pod's environment, and not hardcoded.
-      #NB_PREFIX: ""
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
       HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
       SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
       LANG: en_US.UTF-8
       LANGUAGE: en_US.UTF-8
       LC_ALL: en_US.UTF-8
+      # Conda first, so terminals and subprocesses use the conda python/pip
       PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-      PYTHONPATH: /opt/conda/lib/python3.11/site-packages/
-    # Command source https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter/s6/services.d/jupyterlab/run
-    command: bash -c '/opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
+      # Jupyter runtime files (kernel connection files, server info) kept off the PVC
+      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
+    # Command source https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/s6/services.d/jupyterlab/run
+    command: bash -c 'cp -n -r -T ${HOME_TMP} ${HOME} && /opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
     working-dir: /home/jovyan/
 platforms:
   amd64:
@@ -56,7 +54,7 @@ parts:
   kubectl:
     plugin: nil
     stage-snaps:
-      - kubectl/1.31/stable
+      - kubectl/1.35/stable
     organize:
       kubectl: bin/kubectl
     stage:
@@ -64,23 +62,12 @@ parts:
 
   nodejs:
     plugin: nil
-    build-environment:
-      - NODE_MAJOR_VERSION: 20
-    override-build: |
-      # Add Node.js repository and install
-      export DEBIAN_FRONTEND=noninteractive
-      curl -sL "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key" | apt-key add -
-      echo "deb https://deb.nodesource.com/node_${NODE_MAJOR_VERSION}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-      apt-get -yq update
-      apt-get -yq install --no-install-recommends nodejs
-      apt-get clean
-      rm -rf /var/lib/apt/lists/*
-
-      # Create necessary directories in ${CRAFT_PART_INSTALL}
-      mkdir -p ${CRAFT_PART_INSTALL}/usr/bin
-
-      # Stage Node.js installation by copying the appropriate files
-      cp -r /usr/bin/node ${CRAFT_PART_INSTALL}/usr/bin/
+    stage-snaps:
+      - node/22/stable
+    organize:
+      bin/node: usr/bin/node
+    stage:
+      - usr/bin/node
 
   generate-locale:
     plugin: nil
@@ -95,19 +82,19 @@ parts:
 
   conda-jupyter:
     plugin: nil
-    source: https://github.com/kubeflow/kubeflow
+    source: https://github.com/kubeflow/notebooks
     source-type: git
-    source-tag: v1.10.0
+    source-tag: v1.11.1
     build-packages:
       - lsb-release
       - wget
     build-environment:
-      - JUPYTERLAB_VERSION: "4.3.5"
-      - JUPYTER_VERSION: "7.3.2"
+      - JUPYTERLAB_VERSION: "4.5.7"
+      - JUPYTER_VERSION: "7.5.6"
       - MINIFORGE_ARCH: "x86_64"
-      - MINIFORGE_VERSION: "24.11.3-0"
-      - PIP_VERSION: "24.3.1"
-      - PYTHON_VERSION: "3.11.11"
+      - MINIFORGE_VERSION: "26.3.2-2"
+      - PIP_VERSION: "26.1.1"
+      - PYTHON_VERSION: "3.12.13"
       - HOME: "/home/jovyan"
       - HOME_TMP: /tmp_home/jovyan
       - NB_USER: jovyan
@@ -115,11 +102,10 @@ parts:
       - CONDA_DIR: "/opt/conda"
       - CONDA_BIN: "/opt/conda/bin"
       - MAMBA_ROOT_PREFIX: "/opt/conda"
-      - MLFLOW_VERSION: "2.15.1"  # Latest mlflow version we support https://github.com/canonical/mlflow-operator/blob/main/metadata.yaml#L18
+      - MLFLOW_VERSION: "2.22.1"
       - FEAST_VERSION: "0.49.0"  # Latest feast version we support https://github.com/canonical/feast-rocks/blob/main/feast-ui/rockcraft.yaml#L35
     # These were taken from the upstream base image. They *may not* all be required.
     overlay-packages:
-      - python3.11-distutils
       - apt-transport-https
       - bash
       - bzip2
@@ -132,6 +118,7 @@ parts:
       - lsb-release
       - nano
       - software-properties-common
+      - tmux
       - tzdata
       - unzip
       - vim
@@ -164,10 +151,10 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      # Install the correct versions of python, conda, pip
+      # Install the correct versions of python, pip
+      echo "python ==${PYTHON_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
       "${CONDA_BIN}/conda" install -y -q \
                           python="${PYTHON_VERSION}" \
-                          conda="${MINIFORGE_VERSION:0:-2}" \
                           pip="${PIP_VERSION}"
 
       # Clean up
@@ -183,7 +170,7 @@ parts:
       "${CONDA_BIN}/conda" clean -a -f -y
 
       cp ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter/requirements.txt /tmp/requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
       rm -f /tmp/requirements.txt
 
       # configure - jupyter
@@ -193,43 +180,43 @@ parts:
       # Install the jupyter-scipy requirements
       "${CONDA_BIN}/mamba" install -y -q \
         altair \
-        beautifulsoup4==4.13.3 \
-        bokeh==3.6.3 \
+        beautifulsoup4==4.14.3 \
+        bokeh==3.9.0 \
         bottleneck \
         brotli \
         cloudpickle \
-        dask==2024.12.1 \
+        dask==2026.3.0 \
         dill \
         h5py \
         ipympl \
-        matplotlib==3.10.0 \
+        matplotlib==3.10.9 \
         numba \
         numexpr \
-        numpy==1.26.4 \
+        numpy==2.4.6 \
         openblas==0.3.28 \
         openpyxl \
-        pandas==2.2.3 \
+        pandas==3.0.3 \
         patsy \
         protobuf \
-        pytables==3.10.2 \
-        scikit-image==0.25.1 \
-        scikit-learn==1.6.1 \
-        scipy==1.15.1 \
+        pytables==3.11.1 \
+        scikit-image==0.26.0 \
+        scikit-learn==1.8.0 \
+        scipy==1.17.1 \
         seaborn==0.13.2 \
-        sqlalchemy==2.0.38 \
+        sqlalchemy==2.0.50 \
         statsmodels \
         sympy \
         vincent \
-        xgboost==2.1.4 \
+        xgboost==3.2.0 \
         xlrd \
 
       "${CONDA_BIN}/mamba" clean -a -f -y
 
       cp $CRAFT_PART_SRC/components/example-notebook-servers/jupyter-scipy/requirements.txt /tmp/requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
       rm -f /tmp/requirements.txt
 
-      # Install mlflow so we can use this with mlflow https://github.com/canonical/data-science-stack/issues/47#issuecomment-2004136344
+      # Install the mlflow client so the notebook can talk to the Charmed MLflow server
       "${CONDA_BIN}/pip" install --quiet --no-cache-dir \
         mlflow==${MLFLOW_VERSION}
 
@@ -267,6 +254,7 @@ parts:
       # Stage the conda directories
       cp -r "${CONDA_DIR}" "${CRAFT_PART_INSTALL}/opt"
       cp -r "${HOME}" "${CRAFT_PART_INSTALL}/home"
+      cp -r "${HOME}" "${CRAFT_PART_INSTALL}/tmp_home"
 
   # not-root user for this rock should be 'jovyan'
   non-root-user:
@@ -279,6 +267,8 @@ parts:
     - NB_GID: 0
     - USERS_GID: 100
     overlay-script: |
+      # The ubuntu@26.04 base ships a default 'ubuntu' user with UID 1000; remove it so jovyan can take that UID
+      userdel -R ${CRAFT_OVERLAY} ubuntu || true
       # Create a user in the $CRAFT_OVERLAY chroot
       useradd -R ${CRAFT_OVERLAY} \
       --shell /bin/bash \

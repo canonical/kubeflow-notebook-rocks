@@ -14,7 +14,7 @@ description: |
   automatically activated.
 version: 1.11.1
 license: Apache-2.0
-base: ubuntu@22.04 # TODO: 26.04
+base: ubuntu@26.04
 run-user: _daemon_
 environment:
   # --- Jupyter Pytorch CUDA ---
@@ -126,7 +126,6 @@ parts:
       - git
       - gnupg
       - gnupg2
-      - locales
       - lsb-release
       - nano
       - software-properties-common
@@ -272,6 +271,9 @@ parts:
     - NB_GID: "0"
     - USERS_GID: "100"
     overlay-script: |
+      # The ubuntu@26.04 base ships a default 'ubuntu' user with UID 1000; remove it so jovyan can take that UID
+      userdel -R ${CRAFT_OVERLAY} ubuntu || true
+      
       # Create a user in the $CRAFT_OVERLAY chroot
       useradd -R ${CRAFT_OVERLAY} \
       --shell /bin/bash \

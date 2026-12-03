@@ -1,7 +1,6 @@
-# Based on the following Dockerfiles:
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/base/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter-tensorflow-full/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/Dockerfile
+# Based on https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-tensorflow-full/Dockerfile
 name: jupyter-tensorflow-full
 summary: An image for using Jupyter & Tensorflow on CPUs
 description: |
@@ -11,9 +10,9 @@ description: |
 
   Both Tensorflow and Jupyter are installed in Conda environment, which is
   automatically activated.
-version: "1.10.0"
+version: "1.11.1"
 license: Apache-2.0
-base: ubuntu@22.04
+base: ubuntu@26.04
 run-user: _daemon_
 
 services:
@@ -24,16 +23,22 @@ services:
     command: bash -c 'cp -n -r -T ${HOME_TMP} ${HOME} && /opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
     working-dir: /home/jovyan/
     environment:
-       USERS_GID: "100"
-       HOME: "/home/jovyan"
-       HOME_TMP: "/tmp_home/jovyan"
-       SHELL: "/bin/bash"
-       LANG: "en_US.UTF-8"
-       LANGUAGE: "en_US.UTF-8"
-       LC_ALL: "en_US.UTF-8"
-       PATH: "/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-       PYTHONPATH: "/opt/conda/lib/python3.11/site-packages/"
-       JUPYTER_RUNTIME_DIR: "/tmp/jupyter_runtime"
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
+      SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # Conda first, so terminals and subprocesses use the conda python/pip
+      PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Jupyter runtime files (kernel connection files, server info) kept off the PVC
+      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
 platforms:
   amd64:
 
@@ -49,7 +54,7 @@ parts:
   kubectl:
     plugin: nil
     stage-snaps:
-      - kubectl/1.31/stable
+      - kubectl/1.35/stable
     organize:
       kubectl: bin/kubectl
     stage:
@@ -57,7 +62,12 @@ parts:
 
   nodejs:
     plugin: nil
-    stage-packages: [nodejs]
+    stage-snaps:
+      - node/22/stable
+    organize:
+      bin/node: usr/bin/node
+    stage:
+      - usr/bin/node
 
   generate-locale:
     plugin: nil
@@ -72,29 +82,28 @@ parts:
 
   conda-jupyter:
     plugin: nil
-    source: https://github.com/kubeflow/kubeflow
+    source: https://github.com/kubeflow/notebooks
     source-type: git
-    source-tag: v1.10.0
+    source-tag: v1.11.1
     build-packages:
       - lsb-release
       - wget
     build-environment:
       - MINIFORGE_ARCH: "x86_64"
-      - MINIFORGE_VERSION: "24.11.3-0"
-      - PIP_VERSION: "24.3.1"
-      - PYTHON_VERSION: "3.11.11"
+      - MINIFORGE_VERSION: "26.3.2-2"
+      - PIP_VERSION: "26.1.1"
+      - PYTHON_VERSION: "3.12.13"
       - HOME: "/home/jovyan"
       - HOME_TMP: "/tmp_home/jovyan"
       - NB_USER: "jovyan"
       - NB_GID: "0"
       - CONDA_DIR: "/opt/conda"
       - CONDA_BIN: "/opt/conda/bin"
-      - JUPYTERLAB_VERSION: "4.3.5"
-      - JUPYTER_VERSION: "7.3.2"
+      - JUPYTERLAB_VERSION: "4.5.7"
+      - JUPYTER_VERSION: "7.5.6"
       - TENSORFLOW_VERSION: "2.17.1"
       - MAMBA_ROOT_PREFIX: "/opt/conda"
     overlay-packages:
-      - python3-distutils
       - apt-transport-https
       - bash
       - bzip2
@@ -103,10 +112,10 @@ parts:
       - git
       - gnupg
       - gnupg2
-      - locales
       - lsb-release
       - nano
       - software-properties-common
+      - tmux
       - tzdata
       - unzip
       - vim
@@ -135,13 +144,11 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      echo "conda ${MINIFORGE_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
       echo "python ==${PYTHON_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
 
-      # Install the correct versions of python, conda, pip
+      # Install the correct versions of python, pip
       "${CONDA_BIN}/conda" install -y -q \
                           python="${PYTHON_VERSION}" \
-                          conda="${MINIFORGE_VERSION}" \
                           pip="${PIP_VERSION}"
       # Clean up
       "${CONDA_BIN}/conda" update -y -q --all
@@ -150,14 +157,14 @@ parts:
       # Install the jupyter python requirements
       echo "jupyterlab ==${JUPYTERLAB_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
       echo "notebook ==${JUPYTER_VERSION}" >> ${CONDA_DIR}/conda-meta/pinned
-      "${CONDA_BIN}/conda" install -y -q --solver=classic \
+      "${CONDA_BIN}/conda" install -y -q \
         jupyterlab==${JUPYTERLAB_VERSION} \
         notebook==${JUPYTER_VERSION}
       "${CONDA_BIN}/conda" clean -a -f -y
 
       cp ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter/requirements.txt /tmp/jupyter-requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/jupyter-requirements.txt
-      rm -f /tmp/requirements.txt
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/jupyter-requirements.txt
+      rm -f /tmp/jupyter-requirements.txt
 
       # configure - jupyter
       "${CONDA_BIN}/jupyter" labextension disable --level=system "@jupyterlab/apputils-extension:announcements" 
@@ -168,28 +175,28 @@ parts:
         tensorflow==${TENSORFLOW_VERSION}
 
       cp ${CRAFT_PART_SRC}/components/example-notebook-servers/jupyter-tensorflow/requirements.txt /tmp/requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/jupyter-requirements.txt
-      rm -f /tmp/requirements.txt      
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
+      rm -f /tmp/requirements.txt
 
       # Install the jupyter-tensorflow-full requirements
       "${CONDA_BIN}/mamba" install -y -q \
-        bokeh==3.6.3 \
-        cloudpickle==3.1.1 \
-        dill==0.3.9 \
-        ipympl==0.9.6 \
-        matplotlib==3.10.0 \
-        numpy==1.26.4 \
-        pandas==2.2.3 \
-        scikit-image==0.25.1 \
-        scikit-learn==1.6.1 \
-        scipy==1.15.1 \
+        bokeh==3.9.0 \
+        cloudpickle==3.1.2 \
+        dill==0.4.1 \
+        ipympl==0.10.0 \
+        matplotlib==3.10.9 \
+        numpy==2.4.6 \
+        pandas==3.0.3 \
+        scikit-image==0.26.0 \
+        scikit-learn==1.8.0 \
+        scipy==1.17.1 \
         seaborn==0.13.2 \
-        xgboost==2.1.4 \
+        xgboost==3.2.0 \
 
       "${CONDA_BIN}/mamba" clean -a -f -y
       
       cp $CRAFT_PART_SRC/components/example-notebook-servers/jupyter-tensorflow-full/requirements.txt /tmp/requirements.txt
-      "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
+      PIP_NO_CACHE_DIR=off "${CONDA_BIN}/pip" install --no-cache-dir -r /tmp/requirements.txt
       rm -f /tmp/requirements.txt
 
       # Create some directories for staging files

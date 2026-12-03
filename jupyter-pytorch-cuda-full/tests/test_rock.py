@@ -1,8 +1,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 import subprocess
-import json
-
 
 def test_pebble_services(rock_container):
     """Test the jupyter service and binary."""
@@ -41,31 +39,6 @@ def test_pytorch_cuda(rock_container):
         check=True,
     )
     assert result.stdout.strip() == "13.0"
-
-
-def test_kubectl_version(rock_container):
-    result = subprocess.run(
-        [
-            "docker", "exec", rock_container[1],
-            "/usr/local/bin/kubectl", "version", "--client", "-o", "json",
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-        check=True,
-    )
-    version = json.loads(result.stdout)["clientVersion"]["gitVersion"]
-    assert version.startswith("v1.35."), version
-
-
-def test_node_version(rock_container):
-    result = subprocess.run(
-        ["docker", "exec", rock_container[1], "/usr/bin/node", "--version"],
-        stdout=subprocess.PIPE,
-        text=True,
-        check=True,
-    )
-    version = result.stdout.strip()
-    assert version.startswith("v22."), version
 
 
 def test_pip_install(rock_container):

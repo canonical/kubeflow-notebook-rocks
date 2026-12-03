@@ -1,16 +1,15 @@
-# Based on:
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/base/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/rstudio/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/rstudio-tidyverse/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/rstudio/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/rstudio-tidyverse/Dockerfile
 
 name: rstudio-tidyverse
 summary: An image for using tidyverse
 description: |
   The tidyverse is an opinionated collection of R packages designed for data science. 
   Tidyverse are installed in Conda environment, which is automatically activated.
-version: "v1.10.0"
+version: "v1.11.1"
 license: Apache-2.0
-base: ubuntu@22.04
+base: ubuntu@26.04
 run-user: _daemon_
 
 platforms:
@@ -22,25 +21,31 @@ services:
     summary: "Rstudio Tidyverse service"
     startup: enabled
     environment:
-       NB_USER: "_daemon_"
-       NB_UID: "1000"
-       NB_GID: "0"
-       USERS_GID: "100"
-       CONDA_DIR: "/opt/conda"
-       HOME: "/home/jovyan"
-       HOME_TMP: "/tmp_home/jovyan"
-       USER: "_daemon_"
-       SHELL: "/bin/bash"
-       LANG: "en_US.UTF-8"
-       LANGUAGE: "en_US.UTF-8"
-       LC_ALL: "en_US.UTF-8"
-       PATH: "/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-       PYTHONPATH: "/opt/conda/lib/python3.11/site-packages/"
-       R_HOME: "/opt/conda/lib/R"
-       RS_LOG_LEVEL: "WARN"
-       RS_LOGGER_TYPE: "stderr"
-       XDG_RUNTIME_DIR: "/tmp/runtime-jovyan"
-    command: bash -c '/usr/lib/rstudio-server/bin/rserver --server-daemonize=0 --server-data-dir=/tmp/rstudio_runtime --server-working-dir=${HOME} --server-user=${NB_USER} --rsession-which-r=${R_HOME} --www-address=0.0.0.0 --www-port=8888 --auth-none=1 --rsession-path=/opt/rsession.sh --rsession-ld-library-path=/opt/conda/lib'
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # Unix user that RStudio runs sessions as (--server-user)
+      NB_USER: "_daemon_"
+      # RStudio with a non-root user and --auth-none=1 requires USER to be set
+      USER: "_daemon_"
+      # Notebook home: PVC mount point and server working directory
+      HOME: "/home/jovyan"
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: "/tmp_home/jovyan"
+      # Shell spawned by the IDE terminals
+      SHELL: "/bin/bash"
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: "en_US.UTF-8"
+      LANGUAGE: "en_US.UTF-8"
+      LC_ALL: "en_US.UTF-8"
+      # Conda first, so terminals and subprocesses use the conda R/python/pip
+      PATH: "/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      # RStudio logs to stderr (container logs) instead of files, at the default WARN level
+      RS_LOG_LEVEL: "WARN"
+      RS_LOGGER_TYPE: "stderr"
+      # Runtime files and RStudio user/session state kept off the PVC, as upstream run script
+      XDG_RUNTIME_DIR: "/tmp/runtime-jovyan"
+      RSTUDIO_DATA_HOME: "/tmp/rstudio-data-jovyan"
+    # Command source https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/rstudio/s6/services.d/rstudio/run
+    command: bash -c 'cp -r -T --update=none ${HOME_TMP} ${HOME} && mkdir -p -m 700 ${XDG_RUNTIME_DIR} ${RSTUDIO_DATA_HOME} && exec /usr/lib/rstudio-server/bin/rserver --server-daemonize=0 --server-data-dir=/tmp/rstudio_runtime --server-working-dir=${HOME} --server-user=${NB_USER} --rsession-which-r=/opt/conda/bin/R --www-address=0.0.0.0 --www-port=8888 --auth-none=1 --rsession-path=/opt/rsession.sh --rsession-ld-library-path=/opt/conda/lib'
     working-dir: /home/jovyan
 parts:
   security-team-requirement:
@@ -62,10 +67,10 @@ parts:
       - git
       - gnupg
       - gnupg2
-      - locales
       - lsb-release
       - nano
       - software-properties-common
+      - tmux
       - tzdata
       - unzip
       - vim
@@ -76,7 +81,7 @@ parts:
   kubectl:
     plugin: nil
     stage-snaps:
-      - kubectl/1.31/stable
+      - kubectl/1.35/stable
     organize:
       kubectl: bin/kubectl
     stage:
@@ -95,13 +100,13 @@ parts:
 
   rstudio-tidyverse:
     plugin: nil
-    source: https://github.com/kubeflow/kubeflow
+    source: https://github.com/kubeflow/notebooks
     source-type: git
-    source-tag: v1.10.0
+    source-tag: v1.11.1
     build-packages:
       - lsb-release
       - wget
-      - dpkg-sig
+      - binutils
       - libapparmor1
       - libc6
       - libclang-dev
@@ -112,15 +117,15 @@ parts:
       - rrdtool
       - sudo
     build-environment:
-      - S6_VERSION: "3.2.0.2"
-      - MINIFORGE_VERSION: "24.11.3-0"
-      - PIP_VERSION: "24.3.1"
-      - PYTHON_VERSION: "3.11.11"
-      - RSTUDIO_VERSION: "2024.12.1-563"
-      - R_BASE_VERSION: "4.4.2"
-      - R_PNG_VERSION: "0.1_8"
-      - R_RETICULATE_VERSION: "1.40.0"
-      - R_SHINY_VERSION: "1.10.0"
+      - S6_VERSION: "3.2.3.0"
+      - MINIFORGE_VERSION: "26.3.2-2"
+      - PIP_VERSION: "26.1.1"
+      - PYTHON_VERSION: "3.12.13"
+      - RSTUDIO_VERSION: "2026.05.0-218"
+      - R_BASE_VERSION: "4.5.3"
+      - R_PNG_VERSION: "0.1_9"
+      - R_RETICULATE_VERSION: "1.46.0"
+      - R_SHINY_VERSION: "1.13.0"
       - CONDA_DIR: "/opt/conda"
       - PATH: "${CONDA_DIR}/bin:${PATH}"
       - R_HOME: "${CONDA_DIR}/lib/R"
@@ -138,10 +143,10 @@ parts:
       - GNUPGHOME: "$(mktemp -d)"
       - MLFLOW_VERSION: "2.1.1"
       - TZ: "Etc/UTC"
-    stage-packages:
-      - python3-distutils
     override-build: |
       # setup environment for conda
+      # start from a clean conda dir and home, the build instance may be reused between builds
+      rm -rf "$CONDA_DIR" "$HOME"
       mkdir -p "$CONDA_DIR" "$HOME"
       
       # install - conda, pip, python
@@ -170,6 +175,11 @@ parts:
         r-shiny="${R_SHINY_VERSION}"     
       "${CONDA_BIN}/conda" clean -a -f -y
       
+      # set default CRAN repo to Posit Package Manager (it has pre-compiled R packages, increasing user install speed)
+      # SOURCE: https://packagemanager.posit.co/client/#/repos/cran/setup
+      echo 'options(repos=c(CRAN=sprintf("https://packagemanager.posit.co/cran/latest/bin/linux/jammy-%s/%s", R.version["arch"], substr(getRversion(), 1, 3))))' >> "${R_HOME}/etc/Rprofile.site"
+      echo 'options(HTTPUserAgent=sprintf("R/%s R (%s)", getRversion(), paste(getRversion(), R.version["platform"], R.version["arch"], R.version["os"])))' >> "${R_HOME}/etc/Rprofile.site"
+      
       # R needs TZ set
       echo "TZ=${TZ}" >> "${R_HOME}/etc/Renviron.site"
       
@@ -179,8 +189,18 @@ parts:
       # validate the build signature
       gpg --keyserver keys.gnupg.net --keyserver pgp.surfnet.nl --recv-keys 3F32EE77E331692F 
       gpg --keyserver keys.openpgp.org --recv-keys 51C0B5BB19F92D60 
-      dpkg-sig --verify /tmp/rstudio-server.deb 
-      rm -rf "${GNUPGHOME}" 
+      # dpkg-sig is not available after jammy, so verify its '_gpgbuilder' signature manually:
+      # check it is validly signed by the RStudio key, then check the signed checksums of every deb member
+      RSTUDIO_SIG_DIR="$(mktemp -d)"
+      (cd "${RSTUDIO_SIG_DIR}" && ar x /tmp/rstudio-server.deb)
+      gpg --status-fd 1 --output "${RSTUDIO_SIG_DIR}/signed.txt" --decrypt "${RSTUDIO_SIG_DIR}/_gpgbuilder" \
+        | grep -E "^\[GNUPG:\] VALIDSIG [0-9A-F]*51C0B5BB19F92D60 "
+      for member in $(ar t /tmp/rstudio-server.deb | grep -v '^_gpgbuilder$'); do
+        member_sha1="$(awk -v m="${member}" '$4 == m { print $2 }' "${RSTUDIO_SIG_DIR}/signed.txt")"
+        test -n "${member_sha1}"
+        echo "${member_sha1}  ${RSTUDIO_SIG_DIR}/${member}" | sha1sum -c -
+      done
+      rm -rf "${GNUPGHOME}" "${RSTUDIO_SIG_DIR}"
       
       # install rstudio-server
       dpkg -i /tmp/rstudio-server.deb 
@@ -197,6 +217,8 @@ parts:
       mkdir -p "${CRAFT_PART_INSTALL}/${CONDA_DIR}" \
       "${CRAFT_PART_INSTALL}/etc" \
       "${CRAFT_PART_INSTALL}/run" \
+      "${CRAFT_PART_INSTALL}/usr/lib" \
+      "${CRAFT_PART_INSTALL}/var/lib" \
       "${CRAFT_PART_INSTALL}/${HOME}" \
       "${CRAFT_PART_INSTALL}/${HOME_TMP}" 
 
@@ -210,7 +232,8 @@ parts:
       rm -rf "${HOME}/.cache"
 
       # Stage the directories
-      cp -r "${HOME}" "${CRAFT_PART_INSTALL}/home/jovyan"
+      cp -r -T "${HOME}" "${CRAFT_PART_INSTALL}/${HOME}"
+      cp -r -T "${HOME}" "${CRAFT_PART_INSTALL}/${HOME_TMP}"
       cp -r "${CONDA_DIR}" "${CRAFT_PART_INSTALL}/opt"
       cp -r /etc/rstudio "${CRAFT_PART_INSTALL}/etc/rstudio"
       cp -r /run/rstudio-server  "${CRAFT_PART_INSTALL}/run/rstudio-server" 
@@ -218,6 +241,9 @@ parts:
       cp -r /var/lib/rstudio-server  "${CRAFT_PART_INSTALL}/var/lib/rstudio-server" 
       cp "${R_HOME}/etc/Renviron.site" "${CRAFT_PART_INSTALL}/${R_HOME}/etc/Renviron.site"
       cp "$CRAFT_PART_SRC/components/example-notebook-servers/rstudio/rsession.sh" "${CRAFT_PART_INSTALL}/opt"
+      # rserver starts rsession with the passwd home of _daemon_ (/var/lib/pebble/default), so point the R session
+      # at the notebook home (PVC) instead, as upstream where jovyan's passwd home is /home/jovyan
+      sed -i "2i export HOME=\"${HOME}\"" "${CRAFT_PART_INSTALL}/opt/rsession.sh"
       
       # Writing config files for rstudio
       # the default DB path '/var/lib/rstudio-server' causes permission issues when running as a random UID (like in OpenShift)

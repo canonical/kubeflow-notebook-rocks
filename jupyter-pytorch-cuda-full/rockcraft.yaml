@@ -24,10 +24,8 @@ environment:
 services:
   jupyter:
     override: replace
-    summary: "jupyter-pytorch-full service"
+    summary: "jupyter-pytorch-cuda-full service"
     startup: enabled
-    command: bash -c '/opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
-    working-dir: /home/jovyan/
     environment:
       # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
       # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
@@ -46,6 +44,10 @@ services:
       # Jupyter runtime files (kernel connection files, server info) kept off the PVC
       JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
 
+     # Command source https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/s6/services.d/jupyterlab/run
+     # Upstream's entrypoint runs s6's /init, which then runs upstream's 01-copy-tmp-home to copy HOME_TMP into HOME; here the cp does that.
+    command: bash -c 'cp -n -r -T ${HOME_TMP} ${HOME} && /opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
+    working-dir: /home/jovyan/
 platforms:
   amd64:
 
@@ -254,6 +256,10 @@ parts:
         "${CRAFT_PART_INSTALL}/usr/local/etc/jupyter/"
       cp -r "${CONDA_DIR}" "${CRAFT_PART_INSTALL}/opt"
       cp -r "${HOME}" "${CRAFT_PART_INSTALL}/home"
+
+      # NOTE: the contents of $HOME_TMP are copied to $HOME at runtime this is a workaround because a PVC will be mounted at $HOME
+      #       and the contents of $HOME will be hidden. Jupyter service copies the contents of $HOME_TMP to $HOME at runtime.
+      cp -p -r -T "${HOME}" "${CRAFT_PART_INSTALL}${HOME_TMP}"
 
   non-root-user:
     plugin: nil

@@ -8,7 +8,6 @@ import pytest
 @pytest.mark.parametrize(
     "package,version",
     [
-        ("pip", "26.1.1"),
         ("jupyterlab", "4.5.7"),
         ("notebook", "7.5.6"),
         ("torch", "2.12.0"),

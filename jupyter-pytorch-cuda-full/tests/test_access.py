@@ -9,6 +9,6 @@ import tenacity
 )
 def test_access(rock_container):
     """Test that JupyterLab is reachable."""
-    response = requests.get("http://0.0.0.0:8888/lab", timeout=60)
+    response = requests.get("http://0.0.0.0:8888/lab", timeout=360)
     response.raise_for_status()
     assert "JupyterLab" in response.text

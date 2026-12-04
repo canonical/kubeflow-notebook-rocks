@@ -1,0 +1,5 @@
+integrations:
+  - consumer-repository: https://github.com/canonical/notebook-operators.git
+    replace-image:
+      - file: charms/jupyter-ui/src/default-jupyter-images.yaml
+        path: "[2]"

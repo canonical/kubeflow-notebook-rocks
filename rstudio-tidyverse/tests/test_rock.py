@@ -40,6 +40,7 @@ def test_artifacts(rock_container, path):
 )
 def _rsession_environ(container_id):
     """Return the cwd and environment of the running rsession process."""
+    # print the rsession cwd on the first line, then its NUL-separated environ one var per line
     script = 'P=$(pgrep -x rsession) && readlink /proc/$P/cwd && tr "\\0" "\\n" < /proc/$P/environ'
     output = subprocess.run(
         ["docker", "exec", container_id, "bash", "-c", script],
@@ -47,6 +48,7 @@ def _rsession_environ(container_id):
         text=True,
         check=True,
     ).stdout.splitlines()
+    # split each "KEY=VALUE" line on the first "=" only, as values may contain "="
     return output[0], dict(line.split("=", 1) for line in output[1:] if "=" in line)
 
 

@@ -177,7 +177,8 @@ parts:
       
       # set default CRAN repo to Posit Package Manager (it has pre-compiled R packages, increasing user install speed)
       # SOURCE: https://packagemanager.posit.co/client/#/repos/cran/setup
-      echo 'options(repos=c(CRAN=sprintf("https://packagemanager.posit.co/cran/latest/bin/linux/jammy-%s/%s", R.version["arch"], substr(getRversion(), 1, 3))))' >> "${R_HOME}/etc/Rprofile.site"
+      # NOTE: unlike upstream (jammy), use the repo matching the rock base, as binaries link against system libraries
+      echo 'options(repos=c(CRAN=sprintf("https://packagemanager.posit.co/cran/latest/bin/linux/resolute-%s/%s", R.version["arch"], substr(getRversion(), 1, 3))))' >> "${R_HOME}/etc/Rprofile.site"
       echo 'options(HTTPUserAgent=sprintf("R/%s R (%s)", getRversion(), paste(getRversion(), R.version["platform"], R.version["arch"], R.version["os"])))' >> "${R_HOME}/etc/Rprofile.site"
       
       # R needs TZ set

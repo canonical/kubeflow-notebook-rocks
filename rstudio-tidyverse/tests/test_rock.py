@@ -84,3 +84,15 @@ def test_rsession(rock_container):
     assert environ["HOME"] == "/home/jovyan"
     assert environ["R_HOME"] == "/opt/conda/lib/R"
     assert environ["RETICULATE_PYTHON_FALLBACK"] == "/opt/conda/bin/python"
+
+
+def test_cran_repo(rock_container):
+    """Test that the default CRAN repo serves binaries for the rock base."""
+    script = '. /etc/os-release && /opt/conda/bin/Rscript -e "cat(getOption(\\"repos\\")[[\\"CRAN\\"]])" && echo " ${VERSION_CODENAME}"'
+    repo, codename = subprocess.run(
+        ["docker", "exec", rock_container[1], "bash", "-c", script],
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert f"/bin/linux/{codename}-" in repo

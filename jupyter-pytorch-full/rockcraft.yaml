@@ -182,23 +182,19 @@ parts:
         torchaudio==${TORCHAUDIO_VERSION}
 
       # Install the jupyter-pytorch-full requirements
-      # NOTE: the version of numpy is higher than the corresponding upstream one in order to have
-      # the same version of pandas as upstream, because of pandas' requirements - i.e., for pandas
-      # 2.2.3 (upstream), numpy >= 2.0 (unlike upstream, == 1.26.4) is recommended:
-      # https://github.com/pandas-dev/pandas/blob/v2.2.3/pyproject.toml#L9-L11
       "${CONDA_BIN}/mamba" install -y -q \
-        bokeh==3.6.3 \
-        cloudpickle==3.1.1 \
-        dill==0.3.9 \
-        ipympl==0.9.6 \
-        matplotlib==3.10.0 \
-        numpy==2.0.2 \
-        pandas==2.2.3 \
-        scikit-image==0.25.1 \
-        scikit-learn==1.6.1 \
-        scipy==1.15.1 \
+        bokeh==3.9.0 \
+        cloudpickle==3.1.2 \
+        dill==0.4.1 \
+        ipympl==0.10.0 \
+        matplotlib==3.10.9 \
+        numpy==2.4.6 \
+        pandas==3.0.3 \
+        scikit-image==0.26.0 \
+        scikit-learn==1.8.0 \
+        scipy==1.17.1 \
         seaborn==0.13.2 \
-        xgboost==2.1.4
+        xgboost==3.2.0 \
 
       "${CONDA_BIN}/mamba" clean -a -f -y
 

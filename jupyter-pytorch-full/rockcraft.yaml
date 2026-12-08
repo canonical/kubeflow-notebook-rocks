@@ -1,9 +1,7 @@
-# force CI rebuild
-# Based on the following Dockerfiles:
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/base/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter-pytorch/Dockerfile
-# https://github.com/kubeflow/kubeflow/blob/v1.10.0/components/example-notebook-servers/jupyter-pytorch-full/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/base/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-pytorch/Dockerfile
+# Based on: https://github.com/kubeflow/notebooks/blob/v1.11.1/components/example-notebook-servers/jupyter-pytorch-full/Dockerfile
 name: jupyter-pytorch-full
 summary: An image for using Jupyter & PyTorch on CPUs
 description: |
@@ -13,7 +11,7 @@ description: |
 
   Both PyTorch and Jupyter are installed in Conda environment, which is
   automatically activated.
-version: "v1.10.0"
+version: "v1.11.1"
 license: Apache-2.0
 base: ubuntu@22.04
 run-user: _daemon_
@@ -77,9 +75,9 @@ parts:
 
   conda-jupyter:
     plugin: nil
-    source: https://github.com/kubeflow/kubeflow
+    source: https://github.com/kubeflow/notebooks
     source-type: git
-    source-tag: v1.10.0
+    source-tag: v1.11.1
     build-packages:
       - lsb-release
       - wget

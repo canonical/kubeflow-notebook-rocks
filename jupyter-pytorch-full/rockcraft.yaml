@@ -150,13 +150,10 @@ parts:
       "${CONDA_BIN}/conda" config --system --set auto_update_conda false
       "${CONDA_BIN}/conda" config --system --set show_channel_urls true
 
-      echo "conda ${MINIFORGE_VERSION:0:-2}" >> "${CONDA_DIR}/conda-meta/pinned"
+      # Install the correct versions of python, pip
       echo "python ==${PYTHON_VERSION}" >> "${CONDA_DIR}/conda-meta/pinned"
-
-      # Install the correct versions of python, conda, pip
       "${CONDA_BIN}/conda" install -y -q \
                           python="${PYTHON_VERSION}" \
-                          conda="${MINIFORGE_VERSION:0:-2}" \
                           pip="${PIP_VERSION}"
 
       # Clean up

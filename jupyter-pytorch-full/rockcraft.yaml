@@ -93,6 +93,8 @@ parts:
       - MINIFORGE_ARCH: "x86_64"
       - MINIFORGE_VERSION: "26.3.2-2"
       - PIP_VERSION: "26.1.1"
+      # Any valid value disables pip's cache. Also applies to pip's child processes, which ignore --no-cache-dir
+      - PIP_NO_CACHE_DIR: "off"
       - PYTHON_VERSION: "3.12.13"
       - HOME: "/home/jovyan"
       - HOME_TMP: /tmp_home/jovyan
@@ -194,7 +196,7 @@ parts:
         scikit-learn==1.8.0 \
         scipy==1.17.1 \
         seaborn==0.13.2 \
-        xgboost==3.2.0 \
+        xgboost==3.2.0
 
       "${CONDA_BIN}/mamba" clean -a -f -y
 

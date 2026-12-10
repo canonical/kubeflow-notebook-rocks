@@ -24,19 +24,22 @@ services:
     command: bash -c '/opt/conda/bin/jupyter lab --notebook-dir=${HOME} --ip=0.0.0.0 --no-browser --allow-root --port=8888 --ServerApp.token="" --ServerApp.password="" --ServerApp.allow_origin="*" --ServerApp.allow_remote_access=True --ServerApp.base_url=${NB_PREFIX} --ServerApp.authenticate_prometheus=False'
     working-dir: /home/jovyan/
     environment:
-       NB_USER: jovyan
-       NB_UID: "1000"
-       NB_GID: "0"
-       USERS_GID: "100"
-       HOME: /home/jovyan
-       HOME_TMP: /tmp_home/jovyan
-       SHELL: /bin/bash
-       LANG: en_US.UTF-8
-       LANGUAGE: en_US.UTF-8
-       LC_ALL: en_US.UTF-8
-       PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-       PYTHONPATH: /opt/conda/lib/python3.11/site-packages/
-       JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
+      # To check upstream values, run the upstream image and inspect /proc/<pid>/environ of the server process.
+      # NB_PREFIX is injected into the Pod by the notebook controller and must not be hardcoded here.
+      # Notebook home: PVC mount point and server working directory
+      HOME: /home/jovyan
+      # Pristine home contents, copied into HOME on startup since the PVC hides the image's HOME
+      HOME_TMP: /tmp_home/jovyan
+      # Shell spawned by the IDE terminals
+      SHELL: /bin/bash
+      # Locale, as upstream (generated in the generate-locale part)
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # Conda first, so terminals and subprocesses use the conda python/pip
+      PATH: /opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Jupyter runtime files (kernel connection files, server info) kept off the PVC
+      JUPYTER_RUNTIME_DIR: /tmp/jupyter_runtime
 platforms:
   amd64:
 

@@ -3,4 +3,4 @@ integrations:
 
     replace-image:
       - file: charms/jupyter-ui/src/default-jupyter-images.yaml
-        path: "[4]"
+        path: "[3]"
